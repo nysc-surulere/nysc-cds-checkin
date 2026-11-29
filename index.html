@@ -19,8 +19,29 @@ button{height:58px;border:0;border-radius:14px;background:#0B7A43;color:#fff;fon
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #12261B;outline-offset:2px}
 .note{color:#3F5A4A;font-size:15px;line-height:1.4}
-#ok{background:#0B7A43;color:#fff;align-items:center;text-align:center;padding:56px 24px}
-#ok .num{font-size:132px;font-weight:700;line-height:1;margin:8px 0 32px}
+#ok{background:#0B7A43;color:#fff;align-items:center;text-align:center;padding:48px 24px 0;position:relative;overflow:hidden}
+#ok > *{position:relative;z-index:1}
+#ok > #bubbles{position:absolute;inset:0;z-index:0;pointer-events:none}
+#ok > .rise{z-index:2}
+.bub{position:absolute;bottom:-140px;left:var(--x);border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);animation:floatUp var(--t) linear var(--dl) infinite}
+@keyframes floatUp{to{transform:translate(var(--sx),-125vh);opacity:0}}
+.rise,.pop{opacity:0}
+#ok.play .rise{animation:rise .65s cubic-bezier(.2,.9,.3,1.15) var(--d) forwards}
+#ok.play .pop{animation:pop .75s cubic-bezier(.2,1.4,.4,1) var(--d) forwards}
+@keyframes rise{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.15)}60%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+.badge{width:76px;height:76px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;margin:18px 0 6px}
+.orb{position:relative;width:min(224px,58vw);height:min(224px,58vw);border-radius:50%;background:#fff;color:#0B7A43;display:flex;align-items:center;justify-content:center;margin:10px 0 8px;box-shadow:0 0 0 12px rgba(255,255,255,.2)}
+.orb .num{font-size:110px;font-weight:700;line-height:1;margin:0}
+.ring{position:absolute;inset:-6px;border-radius:50%;border:3px solid rgba(255,255,255,.75);opacity:0}
+#ok.play .ring{animation:ripple 2.2s ease-out 1.3s infinite}
+#ok.play .ring.r2{animation-delay:2.4s}
+@keyframes ripple{0%{transform:scale(1);opacity:.75}100%{transform:scale(1.7);opacity:0}}
+.spark{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:#fff;opacity:0}
+#ok.play .spark{animation:burst .95s ease-out .75s forwards}
+@keyframes burst{0%{opacity:.95;transform:translate(0,0) scale(.4)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.15)}}
+#ok .ord{font-size:18px;margin:6px 0 14px}
+@media (prefers-reduced-motion:reduce){#ok .rise,#ok .pop{opacity:1!important;transform:none!important;animation:none!important}.bub,.ring,.spark{display:none}}
 #ok .card{background:#fff;color:#12261B;border-radius:16px;padding:20px;width:100%}
 #ok .time{font-size:32px;font-weight:700;color:#0B7A43}
 #bad{align-items:center;text-align:center;padding:56px 24px}
@@ -32,10 +53,13 @@ button:disabled{opacity:.6}
 .stack{display:flex;flex-direction:column;gap:18px}
 #signout{background:none;color:#0B7A43;height:auto;font-size:15px;font-weight:500;text-decoration:underline;padding:0;text-align:left}
 .tip{background:#EAF5EE;border-left:6px solid #0B7A43;border-radius:10px;padding:14px 16px;font-size:16px;line-height:1.45;color:#12261B;margin:0}
+.warn{background:#FFF3C4;color:#12261B;padding:12px 24px;font-size:15px;line-height:1.45}
+.warn button{all:unset;text-decoration:underline;font-weight:700;color:#0B7A43;cursor:pointer}
 </style>
 </head>
 <body>
 <section class="screen on" id="form">
+<div id="inapp" class="warn" hidden><b>Open in Chrome or Safari.</b> Google sign-in often fails inside this app. Tap the menu (three dots or the share icon) and choose <b>Open in browser</b>, or <button id="copylink" type="button">copy the link</button> and paste it into Chrome or Safari.</div>
 <div id="testbar" hidden style="background:#FFF3C4;color:#12261B;padding:10px 24px;font-size:14px">TEST MODE: check-ins are not saved</div>
 <header><h1>NYSC Surulere CDS</h1><p>Scan. Sign in. Check in.</p></header>
 <main>
@@ -59,11 +83,15 @@ button:disabled{opacity:.6}
 <div class="foot">Courtesy of NYSC 2026/2027 ICT Excos<br>Designed by Alozor Kingsley<br>Sponsored by Seamflux Technologies</div>
 </section>
 <section class="screen" id="ok">
-<h2 style="margin:0">NYSC Surulere CDS</h2>
-<h1 style="font-size:28px;margin-top:40px">You’re checked in</h1>
-<div>Your number</div>
-<div class="num" id="num"></div>
-<div class="card"><div class="note">Clocked in at</div><div class="time" id="time"></div><div class="note" id="date"></div></div>
+<div id="bubbles" aria-hidden="true"></div>
+<h2 class="rise" style="margin:0;--d:.05s">NYSC Surulere CDS</h2>
+<div class="badge pop" style="--d:.15s"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#0B7A43" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+<h1 class="rise" style="font-size:28px;margin:6px 0 0;--d:.35s">You’re checked in</h1>
+<p class="rise" id="welcome" style="font-size:20px;font-weight:700;margin:8px 0 0;--d:.45s">Welcome, Corps Member</p>
+<div class="rise" style="--d:.55s;margin-top:8px">Your number</div>
+<div class="orb pop" style="--d:.6s"><span class="ring"></span><span class="ring r2"></span><div class="num" id="num"></div></div>
+<p class="ord rise" id="ord" style="--d:1.2s"></p>
+<div class="card rise" style="--d:1.4s"><div class="note">Clocked in at</div><div class="time" id="time"></div><div class="note" id="date"></div></div>
 <div class="foot">Courtesy of NYSC 2026/2027 ICT Excos<br>Designed by Alozor Kingsley<br>Sponsored by Seamflux Technologies</div>
 </section>
 <section class="screen" id="bad">
@@ -75,7 +103,7 @@ button:disabled{opacity:.6}
 </section>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeFirestore,doc,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,doc,getDoc,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // 1. Firebase config
@@ -102,28 +130,100 @@ const $ = id => document.getElementById(id);
 const deviceId = (() => { try { let d = localStorage.getItem("deviceId"); if (!d) { d = crypto.randomUUID(); localStorage.setItem("deviceId", d); } return d; } catch { return crypto.randomUUID(); } })();
 const show = id => document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
 const fail = m => { $("msg").textContent = m; show("bad"); };
+const nice = w => w.toLowerCase().replace(/(^|[\s\-'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+const loadName = async codeId => {
+  try {
+    const d = await getDoc(doc(db, "names", codeId));
+    if (!d.exists()) return;
+    const parts = String(d.data().n || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length) $("welcome").textContent = "Welcome, Corps Member " + nice(parts.length > 1 ? parts[1] : parts[0]);
+  } catch (e) {}
+};
+const ordinal = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const celebrate = n => {
+  const ok = $("ok"), num = $("num"), orb = ok.querySelector(".orb"), bub = $("bubbles");
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  ok.classList.remove("play"); void ok.offsetWidth;
+  bub.textContent = "";
+  for (let i = 0; i < 16; i++) {          // slow bubbles drifting up the screen
+    const b = document.createElement("span"), sz = 20 + Math.random() * 70;
+    b.className = "bub";
+    b.style.cssText = "width:" + sz + "px;height:" + sz + "px;--x:" + Math.random() * 95 + "%;--t:" + (6 + Math.random() * 6) + "s;--dl:" + Math.random() * 5 + "s;--sx:" + (Math.random() - .5) * 80 + "px";
+    bub.appendChild(b);
+  }
+  orb.querySelectorAll(".spark").forEach(x => x.remove());
+  for (let i = 0; i < 14; i++) {          // burst of small bubbles when the number pops
+    const sp = document.createElement("i"), a = (i / 14) * 2 * Math.PI + Math.random() * .3, r = 150 + Math.random() * 90;
+    sp.className = "spark";
+    sp.style.setProperty("--dx", Math.cos(a) * r + "px"); sp.style.setProperty("--dy", Math.sin(a) * r + "px");
+    orb.appendChild(sp);
+  }
+  ok.classList.add("play");
+  if (reduce) { num.textContent = n; return; }
+  num.textContent = 0;
+  const start = performance.now() + 750, dur = Math.min(1400, 450 + n * 60);
+  const tick = now => {                   // the number counts up to yours
+    const p = Math.min(Math.max((now - start) / dur, 0), 1);
+    num.textContent = Math.round(n * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(tick); else num.textContent = n;
+  };
+  requestAnimationFrame(tick);
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+};
 const done = (n, t) => {
-  $("num").textContent = n;
+  $("welcome").textContent = "Welcome, Corps Member";
+  $("ord").textContent = n === 1 ? "You’re the first to check in today." : "You’re the " + ordinal(n) + " to check in today.";
+  $("num").style.fontSize = n >= 1000 ? "70px" : n >= 100 ? "92px" : "";
   $("time").textContent = t.toLocaleTimeString("en-US", {hour: "2-digit", minute: "2-digit"});
   $("date").textContent = t.toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long", year: "numeric"});
   show("ok");
+  celebrate(n);
 };
 const metres = (a, b, c, d) => { const R = 6371000, r = x => x * Math.PI / 180, p = r(c - a), l = r(d - b);
   const h = Math.sin(p / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(l / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
-const where = () => new Promise((ok, no) => {
+const retry = async (fn, tries = 3) => {
+  for (let i = 1; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      const net = e && (e.message === "timeout" || e.code === "unavailable" || e.code === "deadline-exceeded");
+      if (!net || i >= tries) throw e;
+      $("go").textContent = "Weak network, trying again...";
+      await new Promise(r => setTimeout(r, 1500 * i));
+    }
+  }
+};
+const where = progress => new Promise((ok, no) => {
   if (!navigator.geolocation) return no({code: 0});
-  let best = null, done = false, w; const all = [];
-  const out = () => { const c = best.coords; return {lat: c.latitude, lng: c.longitude, acc: c.accuracy, all}; };
-  const stop = () => { done = true; clearTimeout(timer); clearTimeout(early); navigator.geolocation.clearWatch(w); };
-  const timer = setTimeout(() => { if (done) return; stop(); best ? ok(out()) : no({code: 3}); }, 15000);
-  const early = setTimeout(() => { if (!done && best && best.coords.accuracy <= 50) { stop(); ok(out()); } }, 4000);
+  const t0 = Date.now(), all = [];
+  let best = null, last = null, n = 0, done = false, w, timer;
+  const out = () => ({lat: best.lat, lng: best.lng, acc: best.acc, all});
+  const stop = () => { done = true; clearTimeout(timer); navigator.geolocation.clearWatch(w); };
+  const finish = () => {
+    if (done) return; stop();
+    if (best && best.acc <= MAX_ACCURACY_M && Date.now() - best.t <= 20000) ok(out());
+    else no({code: best ? 9 : 3, acc: best ? best.acc : null});
+  };
+  timer = setTimeout(finish, 22000);
   w = navigator.geolocation.watchPosition(p => {
-    if (done || Date.now() - p.timestamp > 30000) return;   // ignore old, cached fixes
-    all.push([p.coords.latitude, p.coords.longitude]);
-    if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
-  }, e => { if (done) return; stop(); no(e); }, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+    if (done) return;
+    const now = Date.now();
+    if (now - p.timestamp > 15000 || p.timestamp < t0 - 10000) { if (progress) progress("Skipping an old location, waiting for live GPS..."); return; }   // old cached fix
+    const f = {lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: p.timestamp};
+    all.push([f.lat, f.lng]); n++;
+    const jump = last ? metres(last.lat, last.lng, f.lat, f.lng) : Infinity; last = f;
+    if (!best || now - best.t > 8000 || f.acc <= best.acc + 10) best = f;
+    const el = now - t0, stable = n >= 2 && jump <= 45;
+    // wait at least 4 s so several readings are seen, then accept a settled fix
+    if (el >= 4000 && ((best.acc <= 35) || (stable && best.acc <= 65) || (el >= 10000 && best.acc <= MAX_ACCURACY_M))) { stop(); return ok(out()); }
+    if (progress) progress(el >= 5500 && best.acc > 250 ? "Coarse location (±" + best.acc + " m). Turn on Precise Location." : "Refining GPS (±" + best.acc + " m)...");
+  }, e => { if (done) return; stop(); no(e); }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
 });
+const geoMsg = e => !e || e.code === 0 ? "This browser can’t read GPS. Open this link in Chrome or Safari."
+  : e.code === 1 ? "Location is blocked for this site. Allow Precise Location for your browser, then tap Try again."
+  : e.code === 9 ? (e.acc > 250 ? "Your phone is sharing Approximate Location (±" + e.acc + " m). Turn on Precise Location for your browser and tap Try again."
+      : "GPS accuracy stayed at ±" + e.acc + " m. Step into an open spot and tap Try again.")
+  : "We couldn’t get a live location. Make sure Location is on, then tap Try again.";
 
 $("testbar").hidden = !TEST_MODE;
 async function isPrivate() {
@@ -137,15 +237,25 @@ async function isPrivate() {
   } catch (e) {}
   return false;
 }
-onAuthStateChanged(auth, u => {
+const lagosDay = () => new Date().toLocaleDateString("en-CA", {timeZone: "Africa/Lagos"});
+onAuthStateChanged(auth, async u => {
   $("signin").hidden = !!u; $("entry").hidden = !u;
   $("who").textContent = u ? "Signed in as " + u.email : "";
+  if (!u) return;
+  try {   // already checked in today? show the number straight away
+    const a = await getDoc(doc(db, "accounts", lagosDay() + "_" + u.uid));
+    if (a.exists()) { const d = a.data(); done(d.number, d.at ? d.at.toDate() : new Date()); if (d.codeId) loadName(d.codeId); }
+  } catch (e) {}
 });
 $("gsign").onclick = async () => {
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch (e) { fail("Google sign-in didn’t finish. Allow pop-ups for this site and try again. If you opened this link inside another app, open it in Safari or Chrome instead."); }
 };
 $("signout").onclick = () => signOut(auth);
+const ua = navigator.userAgent;
+const inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|Telegram|Twitter|MicroMessenger/i.test(ua) || /; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari|CriOS|FxiOS|EdgiOS|OPiOS/.test(ua));
+$("inapp").hidden = !inApp;
+$("copylink").onclick = async () => { try { await navigator.clipboard.writeText(location.href); $("copylink").textContent = "link copied"; } catch (e) { prompt("Copy this link:", location.href); } };
 $("retry").onclick = () => show("form");
 $("go").onclick = async () => {
   const u = auth.currentUser;
@@ -157,7 +267,7 @@ $("go").onclick = async () => {
   $("go").disabled = true; $("go").textContent = "Getting your location...";
   try {
     let pos;
-    try { pos = await where(); } catch { return fail("We couldn’t get a fresh location. Allow location for this site, turn on Precise Location and try again."); }
+    try { pos = await where(m => { $("go").textContent = m; }); } catch (e) { return fail(geoMsg(e)); }
     if (pos.acc > MAX_ACCURACY_M) return fail("Your phone’s location isn’t accurate enough (±" + Math.round(pos.acc) + " m). Turn on Location and Precise Location, move to an open spot and try again.");
     const away = metres(pos.lat, pos.lng, VENUE.lat, VENUE.lng);
     if (away > RADIUS_M) return fail("You’re too far from the venue (about " + Math.round(away) + " m away, phone accuracy ±" + Math.round(pos.acc) + " m). Move closer and try again.");
@@ -172,7 +282,7 @@ $("go").onclick = async () => {
     const cref = doc(db, "codes", codeId), kref = doc(db, "checkins", day + "_" + codeId),
           dref = doc(db, "devices", day + "_" + deviceId), aref = doc(db, "accounts", day + "_" + u.uid),
           lref = doc(db, "claims", codeId), nref = doc(db, "counters", day);
-    const r = await withTimeout(runTransaction(db, async t => {
+    const r = await retry(() => withTimeout(runTransaction(db, async t => {
       const cs = await t.get(cref), ks = await t.get(kref), ds = await t.get(dref),
             as = await t.get(aref), ls = await t.get(lref), ns = await t.get(nref);
       if (!cs.exists()) return {err: "That code isn’t on the list."};
@@ -184,13 +294,13 @@ $("go").onclick = async () => {
       t.set(nref, {count: n});
       t.set(kref, {day, codeId, number: n, deviceId, uid: u.uid, email: u.email, dist: Math.round(away), acc: Math.round(pos.acc), flag: flags.join(","), at: serverTimestamp()});
       t.set(dref, {day, number: n, at: serverTimestamp()});
-      t.set(aref, {day, number: n, at: serverTimestamp()});
+      t.set(aref, {day, number: n, codeId, at: serverTimestamp()});
       if (!ls.exists()) t.set(lref, {uid: u.uid, at: serverTimestamp()});
       return {n, t: new Date()};
-    }), 30000);
+    }), 20000));
     if (r.err) return fail(r.err);
-    done(r.n, r.t);
-  } catch (e) { fail(!navigator.onLine ? "You appear to be offline. Connect to Wi-Fi or mobile data and try again." : e && e.message === "timeout" ? "Your network is too slow right now. Move to a spot with better signal, or switch to Wi-Fi or another network, then tap Try again. If you already checked in, you will see your number again." : "Something went wrong. Check your connection and try again."); }
+    done(r.n, r.t); loadName(codeId);
+  } catch (e) { fail(e && e.code === "permission-denied" ? "This code can’t be used right now. It may already be checked in today. If it is your code, please see an Exco." : !navigator.onLine ? "You appear to be offline. Connect to Wi-Fi or mobile data and try again." : e && e.message === "timeout" ? "Your network is too slow right now. Move to a spot with better signal, or switch to Wi-Fi or another network, then tap Try again. If you already checked in, you will see your number again." : "Something went wrong. Check your connection and try again."); }
   finally { $("go").disabled = false; $("go").textContent = "Check In"; }
 };
 </script>
