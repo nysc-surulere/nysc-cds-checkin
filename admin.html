@@ -50,6 +50,16 @@ th{color:#0B7A43}
 <p id="count" class="note"></p>
 <button id="csv" hidden>Download spreadsheet (CSV)</button>
 <button id="pdf" hidden>Download report (PDF)</button>
+<details id="addcodes" hidden><summary>Add codes to the list (or check one)</summary>
+<div class="stack" style="margin-top:14px">
+<p class="note">Paste one code per line. You can add a name after a comma, for example: LA/26B/6604, Surname Firstname Middle. The names stay private to the admin.</p>
+<textarea id="ctext" rows="6" placeholder="LA/26B/6604&#10;LA/26B/6605, Surname Firstname Middle" style="border:2px solid #0B7A43;border-radius:14px;padding:12px;font:inherit;font-size:16px"></textarea>
+<button id="cgo">Add to list</button>
+<label for="ccheck">Check whether a code is on the list</label>
+<input id="ccheck" autocapitalize="characters" placeholder="e.g. LA/26B/6604">
+<button id="cchk">Check code</button>
+<p id="cmsg" class="note"></p>
+</div></details>
 <details id="manual" hidden><summary>Add a manual check-in (for people with phone problems)</summary>
 <div class="stack" style="margin-top:14px">
 <p class="note">This adds a record to the date picked above. It gets the next check-in number and is marked "Manual" in the list and the report.</p>
@@ -66,7 +76,7 @@ th{color:#0B7A43}
 <div id="report"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,query,where,getDocs,doc,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,query,where,getDocs,doc,getDoc,writeBatch,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 const firebaseConfig = {
   apiKey: "AIzaSyAV9iAHGcISrYF0PR3wVZekkyKONlO26_A",
@@ -87,7 +97,7 @@ onAuthStateChanged(auth, u => {
   const ok = !!u && u.email === ADMIN_EMAIL;
   $("login").hidden = !!u; $("panel").hidden = !u;
   $("who").textContent = !u ? "" : ok ? "Signed in as " + u.email : u.email + " is not the admin account. Sign out and use the admin account.";
-  $("load").hidden = $("day").hidden = !ok; $("manual").hidden = !ok;
+  $("load").hidden = $("day").hidden = !ok; $("manual").hidden = $("addcodes").hidden = !ok;
 });
 $("gs").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(() => alert("Sign-in didn’t finish. Allow pop-ups and try again."));
 $("out").onclick = () => signOut(auth);
@@ -121,6 +131,34 @@ const buildReport = (rows, perPage = 18) => {
       '<div class="pg">Page: ' + (p + 1) + '</div></div>';
   }
   $("report").innerHTML = out;
+};
+const CODE_RX = /^LA\/2[67][ABC]\/\d{4,}$/;
+$("cgo").onclick = async () => {
+  const out = m => { $("cmsg").textContent = m; };
+  const good = [], bad = [];
+  for (const ln of $("ctext").value.split("\n").map(x => x.trim()).filter(Boolean)) {
+    const [c, ...rest] = ln.split(/[,\t]/), code = c.trim().toUpperCase().replace(/\s+/g, "");
+    if (CODE_RX.test(code)) good.push({id: code.replace(/\//g, "_"), name: rest.join(" ").trim()}); else bad.push(ln);
+  }
+  if (!good.length) return out("No valid codes found. Each line should look like LA/26B/6604.");
+  $("cgo").disabled = true; out("Saving " + good.length + " code(s)...");
+  try {
+    for (let i = 0; i < good.length; i += 200) {
+      const b = writeBatch(db);
+      good.slice(i, i + 200).forEach(g => { b.set(doc(db, "codes", g.id), {valid: true}); if (g.name) b.set(doc(db, "names", g.id), {n: g.name}); });
+      await b.commit();
+    }
+    out("Saved " + good.length + " code(s)." + (bad.length ? " Skipped " + bad.length + " line(s) with a wrong format: " + bad.slice(0, 3).join(" | ") + (bad.length > 3 ? " ..." : "") : ""));
+    $("ctext").value = "";
+  } catch (e) { out("Couldn’t save: " + e.message); } finally { $("cgo").disabled = false; }
+};
+$("cchk").onclick = async () => {
+  const code = $("ccheck").value.trim().toUpperCase().replace(/\s+/g, "");
+  if (!CODE_RX.test(code)) return $("cmsg").textContent = "That doesn’t look like a code. It should be like LA/26B/6604.";
+  try {
+    const id = code.replace(/\//g, "_"), c = await getDoc(doc(db, "codes", id)), n = await getDoc(doc(db, "names", id));
+    $("cmsg").textContent = c.exists() ? code + " is on the list" + (n.exists() ? " (name: " + n.data().n + ")." : " (no name saved).") : code + " is NOT on the list. No document named " + id + " in the codes collection.";
+  } catch (e) { $("cmsg").textContent = "Couldn’t check: " + e.message; }
 };
 $("mgo").onclick = async () => {
   const out = m => { $("mmsg").textContent = m; };
