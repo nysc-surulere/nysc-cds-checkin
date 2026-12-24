@@ -139,7 +139,7 @@ const TEST_MODE = false;
 // Private/incognito tab blocking is best-effort. Set to false to switch it off.
 const BLOCK_PRIVATE = true;
 const CHECKIN_CLOSES = "11:30";   // check-in stops at this time (Lagos time, 24h)
-const CHECKOUT_OPENS = "12:00";   // sign-out starts at this time (Lagos time, 24h)
+const CHECKOUT_OPENS = "11:00";   // sign-out starts at this time (Lagos time, 24h)
 const TIMERS_FROM_DAY = 11;       // the two times above apply only from this day of the month to the last day; days 1-10 are check-in only, all day
 let testCount = 0;
 
@@ -275,7 +275,8 @@ const toMin = x => { const [h, m] = x.split(":").map(Number); return h * 60 + m;
 const label = x => { const [h, m] = x.split(":").map(Number); return ((h + 11) % 12 + 1) + ":" + String(m).padStart(2, "0") + " " + (h < 12 ? "AM" : "PM"); };
 const minNow = () => { const p = new Intl.DateTimeFormat("en-GB", {timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", hour12: false}).formatToParts(new Date()); return (parseInt(p.find(x => x.type === "hour").value, 10) % 24) * 60 + parseInt(p.find(x => x.type === "minute").value, 10); };
 const timersOn = () => parseInt(lagosDay().slice(8), 10) >= TIMERS_FROM_DAY;
-const phase = () => { if (!timersOn()) return "in"; const m = minNow(); return m < toMin(CHECKIN_CLOSES) ? "in" : m < toMin(CHECKOUT_OPENS) ? "gap" : "out"; };
+const canIn = () => !timersOn() || minNow() < toMin(CHECKIN_CLOSES);     // check-in is open
+const canOut = () => timersOn() && minNow() >= toMin(CHECKOUT_OPENS);    // sign-out is open (the two can overlap)
 const t12 = d => d.toLocaleTimeString("en-US", {hour: "2-digit", minute: "2-digit"});
 let myCI = null;
 const doneOut = d => {
@@ -283,26 +284,29 @@ const doneOut = d => {
   if (d.codeId) loadName(d.codeId, "Thank you");
 };
 const route = async () => {
-  const u = auth.currentUser, ph = phase();
-  $("sub").textContent = ph === "in" ? "Scan. Sign in. Check in." : ph === "gap" ? "Check-in closed. Sign-out opens at " + label(CHECKOUT_OPENS) : "Scan. Sign in. Sign out.";
-  $("signin").hidden = !!u; $("entry").hidden = !u || ph !== "in";
+  const u = auth.currentUser, ci = canIn(), co = canOut();
+  $("sub").textContent = ci && co ? "Scan. Sign in. Check in or sign out." : ci ? "Scan. Sign in. Check in." : co ? "Scan. Sign in. Sign out." : "Check-in closed. Sign-out opens at " + label(CHECKOUT_OPENS);
+  $("signin").hidden = !!u; $("entry").hidden = !u || !ci;
   $("who").textContent = u ? "Signed in as " + u.email : "";
   if (!u) { show("form"); return; }
   $("outwho").textContent = "Signed in as " + u.email;
   myCI = null; $("goout").hidden = true;
   try {
     const a = await getDoc(doc(db, "accounts", lagosDay() + "_" + u.uid)), ad = a.exists() ? a.data() : null;
-    if (ph === "in") {   // check-in time: show the pass if already checked in
-      if (ad) { done(ad.number, ad.at ? ad.at.toDate() : new Date()); if (ad.codeId) loadName(ad.codeId); } else show("form");
-      return;
-    }
-    if (ph === "gap") {   // between check-in closing and sign-out opening
-      $("outhead").textContent = "Sign-out opens at " + label(CHECKOUT_OPENS);
-      $("outmsg").textContent = ad ? "You are checked in. Come back at " + label(CHECKOUT_OPENS) + " to sign out." : "Check-in closed at " + label(CHECKIN_CLOSES) + ". Sign-out opens at " + label(CHECKOUT_OPENS) + ".";
+    if (!ad) {   // not checked in today
+      if (ci) { show("form"); return; }
+      $("outhead").textContent = co ? "Sign out of the venue" : "Sign-out opens at " + label(CHECKOUT_OPENS);
+      $("outmsg").textContent = "Check-in closed at " + label(CHECKIN_CLOSES) + (co ? " and you have no check-in today, so there is nothing to sign out. Please see an Exco." : ". Sign-out opens at " + label(CHECKOUT_OPENS) + ".");
       show("outscr"); return;
     }
-    $("outhead").textContent = "Sign out of the venue";
-    if (!ad || !ad.codeId) { $("outmsg").textContent = "Check-in closed at " + label(CHECKIN_CLOSES) + " and you have no check-in today, so there is nothing to sign out. Please see an Exco."; show("outscr"); return; }
+    if (!co) {   // checked in, and sign-out is not open yet
+      if (ci) { done(ad.number, ad.at ? ad.at.toDate() : new Date()); if (ad.codeId) loadName(ad.codeId); return; }
+      $("outhead").textContent = "Sign-out opens at " + label(CHECKOUT_OPENS);
+      $("outmsg").textContent = "You are checked in. Come back at " + label(CHECKOUT_OPENS) + " to sign out.";
+      show("outscr"); return;
+    }
+    $("outhead").textContent = "Sign out of the venue";   // checked in, and sign-out is open
+    if (!ad.codeId) { $("outmsg").textContent = "We couldn’t find today’s check-in. Please see an Exco."; show("outscr"); return; }
     const ref = doc(db, "checkins", lagosDay() + "_" + ad.codeId), snap = await getDoc(ref), d = snap.exists() ? snap.data() : null;
     if (!d) { $("outmsg").textContent = "We couldn’t find today’s check-in. Please see an Exco."; show("outscr"); return; }
     myCI = {ref};
@@ -310,7 +314,7 @@ const route = async () => {
     $("outmsg").textContent = "You checked in at " + (d.at ? t12(d.at.toDate()) : "an earlier time") + ". Tap Check Out when you are ready to leave the venue.";
     $("goout").hidden = false; show("outscr");
   } catch (e) {
-    if (ph !== "in") { $("outmsg").textContent = "We couldn’t load your check-in. Check your connection and reload this page."; show("outscr"); } else show("form");
+    if (ci && !co) show("form"); else { $("outmsg").textContent = "We couldn’t load your check-in. Check your connection and reload this page."; show("outscr"); }
   }
 };
 onAuthStateChanged(auth, () => route());
@@ -337,7 +341,7 @@ const spoofFlags = (pos, away) => {
 };
 $("goout").onclick = async () => {
   if (!myCI) return;
-  if (phase() !== "out") return fail("Sign-out opens at " + label(CHECKOUT_OPENS) + ".");
+  if (!canOut()) return fail("Sign-out opens at " + label(CHECKOUT_OPENS) + ".");
   if (BLOCK_PRIVATE && await isPrivate()) return fail("Private or incognito tabs aren’t allowed. Open this page in a normal browser tab and try again.");
   const btn = $("goout"); btn.disabled = true; btn.textContent = "Getting your location...";
   try {
@@ -355,7 +359,7 @@ $("goout").onclick = async () => {
   } finally { btn.disabled = false; btn.textContent = "Check Out"; }
 };
 $("go").onclick = async () => {
-  if (phase() !== "in") return fail("Check-in closed at " + label(CHECKIN_CLOSES) + ". Sign-out opens at " + label(CHECKOUT_OPENS) + ".");
+  if (!canIn()) return fail("Check-in closed at " + label(CHECKIN_CLOSES) + ".");
   const u = auth.currentUser;
   if (!u) return fail("Sign in with Google first.");
   const code = $("code").value.trim().toUpperCase();
